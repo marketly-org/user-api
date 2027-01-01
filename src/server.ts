@@ -9,6 +9,17 @@ import { issueRefreshToken, validateRefreshToken, revokeRefreshToken, tokenCount
 const app = express();
 app.use(express.json());
 
+let shuttingDown = false;
+
+// Middleware to block requests during shutdown
+app.use((req, res, next) => {
+  if (shuttingDown) {
+    res.status(503).json({ error: 'Server is shutting down' });
+  } else {
+    next();
+  }
+});
+
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'user-api', version: '1.0.0' });
 });
@@ -64,11 +75,11 @@ app.post('/auth/login', async (req, res) => {
 
   const token = signToken({ sub: user.id, email: user.email });
   const refreshToken = issueRefreshToken(user.id, user.email);
-
-  res.json({
-    token,
-    refreshToken,
-    user: { id: user.id, email: user.email, name: user.name },
+process.on('SIGTERM', async () => {
+  shuttingDown = true;
+  await closePool();
+  process.exit(0);
+});
   });
 });
 
