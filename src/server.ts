@@ -13,13 +13,30 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'user-api', version: '1.0.0' });
 });
 
+let isPoolClosed = false;
+
 app.get('/ready', async (_req, res) => {
+  if (isPoolClosed) {
+    res.status(503).json({ status: 'not_ready', error: 'database pool is closed' });
+    return;
+  }
   try {
     await pool.query('SELECT 1');
     res.json({ status: 'ready', tokens: tokenCount() });
   } catch (err) {
     res.status(503).json({ status: 'not_ready', error: String(err) });
   }
+});
+
+process.on('SIGTERM', async () => {
+  // Close DB pool on process termination
+  try {
+    await closePool();
+    isPoolClosed = true;
+  } catch (err) {
+    console.error('Error closing DB pool:', err);
+  }
+  process.exit(0);
 });
 
 app.post('/auth/register', async (req, res) => {
@@ -125,7 +142,12 @@ async function main() {
 }
 
 process.on('SIGTERM', async () => {
-  await closePool();
+  // Close DB pool on process termination
+  try {
+    await closePool();
+  } catch (err) {
+    console.error('Error closing DB pool:', err);
+  }
   process.exit(0);
 });
 

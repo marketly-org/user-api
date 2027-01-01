@@ -2,6 +2,8 @@
 
 import { Pool } from 'pg';
 
+let poolClosed = false;
+
 const pool = new Pool({
   connectionString: process.env.USER_DATABASE_URL ||
     'postgresql://marketly:marketly@localhost:5432/users',
@@ -31,6 +33,9 @@ export async function createUser(email: string, passwordHash: string, name: stri
 }
 
 export async function getUserByEmail(email: string): Promise<{ id: string; email: string; password_hash: string; name: string; created_at: Date } | null> {
+  if (poolClosed) {
+    throw new Error('Database pool is closed');
+  }
   const result = await pool.query(
     'SELECT id, email, password_hash, name, created_at FROM users WHERE email = $1',
     [email],
@@ -47,7 +52,10 @@ export async function getUserById(id: string): Promise<{ id: string; email: stri
 }
 
 export async function closePool(): Promise<void> {
-  await pool.end();
+  if (!poolClosed) {
+    await pool.end();
+    poolClosed = true;
+  }
 }
 
 export { pool };
